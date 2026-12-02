@@ -30,6 +30,8 @@ interface MeetingToolbarProps {
   onSendBarrage: (text: string) => boolean;
   /** 弹幕浮层里的「聊天 >」 */
   onOpenChat: () => void;
+  /** 点击右侧「离开会议」结束本场会议并同步子会话到会外 */
+  onLeaveMeeting?: () => void;
 }
 
 /**
@@ -46,6 +48,7 @@ export const MeetingToolbar: FC<MeetingToolbarProps> = ({
   onToggleApp,
   onSendBarrage,
   onOpenChat,
+  onLeaveMeeting,
 }) => {
   const membersOpen = openApps.includes('members');
   const chatOpen = openApps.includes('chat');
@@ -170,12 +173,18 @@ export const MeetingToolbar: FC<MeetingToolbarProps> = ({
       </div>
 
       <div className={styles.exitWrap}>
-        <span className={`${styles.btn} ${styles.leaveBtn}`}>
+        <Pressable
+          as="span"
+          className={`${styles.btn} ${styles.btnInteractive} ${styles.leaveBtn}`}
+          onClick={onLeaveMeeting}
+          ariaLabel="离开会议"
+          title="离开会议"
+        >
           <span className={styles.iconBox}>
             <img className={styles.icon24} src={iconBarLeave} alt="" width={24} height={24} draggable={false} />
           </span>
           <span className={styles.leaveLabel}>离开会议</span>
-        </span>
+        </Pressable>
       </div>
     </div>
   );

@@ -23,7 +23,7 @@ import { buildCardResult } from "@/data/interactiveCards";
 import { useToast } from "@/hooks/useToast";
 import type { YuanbaoSession } from "@/hooks/useYuanbaoSession";
 import type { ArtifactItem } from "@/types/artifact";
-import type { BubbleCard } from "@/types/chat";
+import type { BubbleCard, MeetingSubSession } from "@/types/chat";
 import styles from "./index.module.scss";
 
 interface YuanbaoSidebarProps {
@@ -49,6 +49,14 @@ interface YuanbaoSidebarProps {
   hasActiveTasks?: boolean;
   /** 当前进行中任务的动态阶段文案（由上层共享驱动，确保停靠侧栏与独立浮窗同步） */
   taskStatusText?: string;
+  /** 输入框占位文案 */
+  placeholder?: string;
+  /** Toast 出现位置（独立会外窗口传入 "top" 以便在自身窗口内提示） */
+  toastPlacement?: "window" | "top" | "bottom";
+  /** 是否展示顶部元宝形象与状态胶囊（默认 true；子会话弹窗可关闭） */
+  showTopActivity?: boolean;
+  /** 点击会外同步的「会中子会话」卡片，弹出独立子会话窗口 */
+  onOpenSubSession?: (subSession: MeetingSubSession) => void;
 }
 
 /**
@@ -68,6 +76,10 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
   onDetailOpenChange,
   hasActiveTasks = false,
   taskStatusText,
+  placeholder = "和元宝聊聊",
+  toastPlacement = "window",
+  showTopActivity = true,
+  onOpenSubSession,
 }) => {
   const { toast, showToast } = useToast();
   const [uncontrolledDetailOpen, setUncontrolledDetailOpen] = useState(false);
@@ -178,17 +190,23 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
         className={styles.body}
         style={{ "--yb-footer-height": `${reservedFooterHeight}px` } as CSSProperties}
       >
-        <TopActivityStage
-          isActive={topActivityActive}
-          isThinking={chat.isThinking}
-          statusText={resolvedTaskStatus}
-          onOpenDetail={() => setDetailOpen(true)}
-        />
+        {showTopActivity && (
+          <TopActivityStage
+            isActive={topActivityActive}
+            isThinking={chat.isThinking}
+            statusText={resolvedTaskStatus}
+            onOpenDetail={() => setDetailOpen(true)}
+          />
+        )}
 
         <MessageStream
           ref={streamRef}
           className={`${styles.stream} ${
-            topActivityActive ? styles.streamWithTopActivityActive : styles.streamWithTopActivity
+            !showTopActivity
+              ? styles.streamWithoutTopActivity
+              : topActivityActive
+                ? styles.streamWithTopActivityActive
+                : styles.streamWithTopActivity
           }`}
           startAtTop
           withTopFade={false}
@@ -199,13 +217,14 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
           <ChatList
             messages={chat.messages}
             shape="round"
-            isThinking={false}
+            isThinking={showTopActivity ? false : chat.isThinking}
             onFollowUp={send}
             onOpenSource={openSource}
             onOpenArtifact={openArtifact}
             onOpenNote={openNote}
             noteTopics={noteTopics}
             onCardSubmit={submitCard}
+            onOpenSubSession={onOpenSubSession}
           />
         </MessageStream>
 
@@ -244,7 +263,7 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
             </svg>
           </button>
           <ChatInput
-            placeholder="和元宝聊聊"
+            placeholder={placeholder}
             onSubmit={send}
             onToolAction={(label) => showToast(`${label}（演示）`)}
           />
@@ -265,7 +284,7 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
       </div>
 
       {activeTask && <TaskDetail task={activeTask} onBack={() => setActiveTask(null)} />}
-      <Toast toast={toast} placement="window" />
+      <Toast toast={toast} placement={toastPlacement} />
     </div>
   );
 };

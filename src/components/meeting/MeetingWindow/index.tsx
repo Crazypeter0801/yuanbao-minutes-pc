@@ -18,6 +18,8 @@ interface MeetingWindowProps {
   onSendBarrage: (text: string) => boolean;
   /** 弹幕浮层里的「聊天 >」 */
   onOpenChat: () => void;
+  /** 点击底栏「离开会议」 */
+  onLeaveMeeting?: () => void;
 }
 
 /**
@@ -31,6 +33,7 @@ export const MeetingWindow: FC<MeetingWindowProps> = ({
   barrage,
   onSendBarrage,
   onOpenChat,
+  onLeaveMeeting,
 }) => (
   <section className={styles.window} aria-label="会议窗口">
     <MeetingStage barrage={barrage} />
@@ -40,6 +43,7 @@ export const MeetingWindow: FC<MeetingWindowProps> = ({
       onToggleApp={onToggleApp}
       onSendBarrage={onSendBarrage}
       onOpenChat={onOpenChat}
+      onLeaveMeeting={onLeaveMeeting}
     />
   </section>
 );

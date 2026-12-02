@@ -7,12 +7,22 @@ import styles from './index.module.scss';
 
 interface FloatingWindowProps {
   id: SideAppId;
+  /** 窗口标题（默认取 SIDE_APPS[id].title） */
+  title?: string;
+  /** 标题旁的可选角标文案（如「会外」「子会话」） */
+  badge?: string;
+  /** 角标色系（默认绿色，子会话弹窗可用蓝色区分） */
+  badgeTone?: 'green' | 'blue';
+  /** 自定义弹窗宽度（默认 376） */
+  width?: number;
+  /** 自定义弹窗高度（默认 766） */
+  height?: number;
   /** 默认左上角坐标（相对于主窗口舞台） */
   defaultOffset: { x: number; y: number };
   zIndex: number;
   onFocus: () => void;
-  /** 吸附回主窗口侧栏 */
-  onDockBack: () => void;
+  /** 吸附回主窗口侧栏；未传入时不显示合并按钮 */
+  onDockBack?: () => void;
   /** 关闭浮窗 */
   onClose: () => void;
   children: ReactNode;
@@ -24,6 +34,11 @@ interface FloatingWindowProps {
  */
 export const FloatingWindow: FC<FloatingWindowProps> = ({
   id,
+  title,
+  badge,
+  badgeTone = 'green',
+  width,
+  height,
   defaultOffset,
   zIndex,
   onFocus,
@@ -32,6 +47,8 @@ export const FloatingWindow: FC<FloatingWindowProps> = ({
   children,
 }) => {
   const meta = SIDE_APPS[id];
+  const displayTitle = title ?? meta.title;
+  const ariaLabel = badge ? `${displayTitle}（${badge}）独立窗口` : `${displayTitle}独立窗口`;
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragStartRef = useRef<{ pointerX: number; pointerY: number; startX: number; startY: number } | null>(null);
@@ -78,8 +95,8 @@ export const FloatingWindow: FC<FloatingWindowProps> = ({
   return (
     <aside
       className={`${styles.floating} ${dragging ? styles.dragging : ''}`}
-      style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, zIndex }}
-      aria-label={`${meta.title}独立窗口`}
+      style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, zIndex, width, height }}
+      aria-label={ariaLabel}
       onPointerDown={onFocus}
     >
       <div className={styles.surface}>
@@ -94,22 +111,29 @@ export const FloatingWindow: FC<FloatingWindowProps> = ({
           <div className={styles.title}>
             <div className={styles.titleStatic}>
               <span className={styles.icon}>{meta.icon585On}</span>
-              <span className={styles.label}>{meta.title}</span>
+              <span className={styles.label}>{displayTitle}</span>
+              {badge && (
+                <span className={`${styles.badge} ${badgeTone === 'blue' ? styles.badgeBlue : ''}`}>
+                  {badge}
+                </span>
+              )}
             </div>
           </div>
           <div className={styles.actions} data-nodrag>
-            <Pressable
-              className={styles.actionButton}
-              onClick={onDockBack}
-              ariaLabel={`将${meta.title}合并到主窗口`}
-              title="合并到主窗口"
-            >
-              <IconTab582DockBack width={28} height={28} />
-            </Pressable>
+            {onDockBack && (
+              <Pressable
+                className={styles.actionButton}
+                onClick={onDockBack}
+                ariaLabel={`将${displayTitle}合并到主窗口`}
+                title="合并到主窗口"
+              >
+                <IconTab582DockBack width={28} height={28} />
+              </Pressable>
+            )}
             <Pressable
               className={styles.actionButton}
               onClick={onClose}
-              ariaLabel={`关闭${meta.title}独立窗口`}
+              ariaLabel={`关闭${displayTitle}独立窗口`}
               title="关闭"
             >
               <IconTab585Close width={28} height={28} />

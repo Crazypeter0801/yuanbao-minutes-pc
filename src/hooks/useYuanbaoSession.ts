@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { buildInitialFocusMessage, buildRecordingStartMessage } from '@/data/proactiveScenarios';
 import { useYuanbaoChat, type YuanbaoChat } from '@/hooks/useYuanbaoChat';
 import type { ChatMessage } from '@/types/chat';
@@ -19,7 +19,8 @@ const FOCUS_FOLLOWUP_DELAY_MS = 5000;
  */
 export function useYuanbaoSession(): YuanbaoSession {
   const chat = useYuanbaoChat(EMPTY_INITIAL_MESSAGES);
-  const { push } = chat;
+  const { push, reset: resetChat } = chat;
+  const [epoch, setEpoch] = useState(0);
 
   useEffect(() => {
     const introTimer = window.setTimeout(() => {
@@ -34,7 +35,12 @@ export function useYuanbaoSession(): YuanbaoSession {
       window.clearTimeout(introTimer);
       window.clearTimeout(focusTimer);
     };
-  }, [push]);
+  }, [push, epoch]);
 
-  return chat;
+  const reset = useCallback(() => {
+    resetChat();
+    setEpoch((current) => current + 1);
+  }, [resetChat]);
+
+  return { ...chat, reset };
 }

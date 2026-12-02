@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { answerQuestion, buildStageSummary, createId, type ReplyTopic } from '@/data/yuanbaoContent';
-import type { AssistantMessage, ChatMessage } from '@/types/chat';
+import type { AssistantMessage, ChatMessage, MeetingSubSession } from '@/types/chat';
 
 /** 模拟元宝思考耗时（ms）：3 秒完整呈现状态条动效与处理过程 */
 const ANSWER_DELAY = 3000;
@@ -24,6 +24,10 @@ export interface YuanbaoChat {
   replyAfterThinking: (respond: () => void) => void;
   /** 立即生成阶段小结 */
   summarizeNow: () => void;
+  /** 更新消息流中对应会中子会话卡片的快照（如子会话弹窗内继续追问后同步计数与预览） */
+  updateSubSession: (subSession: MeetingSubSession) => void;
+  /** 重置会话为初始消息并清理未完成的定时器 */
+  reset: () => void;
 }
 
 /**
@@ -37,6 +41,7 @@ export function useYuanbaoChat(initial: ChatMessage[]): YuanbaoChat {
   const [pending, setPending] = useState(0);
   /** 上一条回答的主题，供问答规则处理「语气再正式一点」这类依赖上下文的追问 */
   const lastTopic = useRef<ReplyTopic | undefined>(undefined);
+  const initialRef = useRef(initial);
   const timers = useRef<number[]>([]);
 
   // 卸载时清理未完成的回答，避免对已卸载组件 setState
@@ -102,5 +107,33 @@ export function useYuanbaoChat(initial: ChatMessage[]): YuanbaoChat {
     timers.current.push(timer);
   }, []);
 
-  return { messages, isThinking: pending > 0, ask, push, runTask, replyAfterThinking, summarizeNow };
+  const updateSubSession = useCallback((subSession: MeetingSubSession) => {
+    setMessages((previous) =>
+      previous.map((item) =>
+        item.role === 'assistant' && item.subSession?.id === subSession.id
+          ? { ...item, subSession }
+          : item,
+      ),
+    );
+  }, []);
+
+  const reset = useCallback(() => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    timers.current = [];
+    setPending(0);
+    lastTopic.current = undefined;
+    setMessages(initialRef.current);
+  }, []);
+
+  return {
+    messages,
+    isThinking: pending > 0,
+    ask,
+    push,
+    runTask,
+    replyAfterThinking,
+    summarizeNow,
+    updateSubSession,
+    reset,
+  };
 }

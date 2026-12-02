@@ -75,6 +75,39 @@ export interface Bubble {
   fold?: BubbleFold;
 }
 
+/** 会中子会话卡片上的内容预览条目 */
+export interface SubSessionPreviewItem {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** 离开会议后同步到会外主会话的「会中子会话」快照 */
+export interface MeetingSubSession {
+  id: string;
+  /** 会议主题 */
+  topic: string;
+  /** 会议时长 */
+  duration: string;
+  /** 参会人数 */
+  memberCount: number;
+  /** 会议结束时间戳 */
+  endedAt: number;
+  /** 会议兜底摘要 */
+  summary: string;
+  /** 会中消息总数 */
+  messageCount: number;
+  /** 会中产物数量 */
+  artifactCount: number;
+  /** 会中识别的话题列表 */
+  topics: string[];
+  /** 卡片内展示的最新关键内容预览（最多 3 条） */
+  previews: SubSessionPreviewItem[];
+  /** 完整的会中消息流快照（点开卡片查看全部内容） */
+  messages: ChatMessage[];
+  /** 完整的会中产物快照 */
+  artifacts: ArtifactItem[];
+}
+
 /** 元宝发出的一组消息（同一时间点的连续气泡） */
 export interface AssistantMessage {
   id: string;
@@ -100,6 +133,8 @@ export interface AssistantMessage {
   recordingMeta?: string[];
   /** 笔记卡副标题（会议摘要，超出单行省略），对齐 Figma 811:41233 */
   recordingSummary?: string;
+  /** 离开会议后同步到会外的「会中子会话」卡片 */
+  subSession?: MeetingSubSession;
   /** 追问建议 */
   followUps?: string[];
   /** 元宝主动记下的笔记（实时纪要、阶段小结、截图记录）；回答用户提问的消息不算 */

@@ -4,12 +4,13 @@ import IconSideLink from '@/assets/d2c/icons/v1/icon-side-link';
 import { Pressable } from '@/components/common/Pressable';
 import { ArtifactCard } from '@/components/sidebar/ArtifactCard';
 import { FoldCard } from '@/components/sidebar/FoldCard';
+import { MeetingSessionCard } from '@/components/sidebar/MeetingSessionCard';
 import { MessageCard } from '@/components/sidebar/MessageCard';
 import { RecordingCard } from '@/components/sidebar/RecordingCard';
 import { RichText } from '@/components/sidebar/RichText';
 import { useSquircle } from '@/hooks/useSquircle';
 import type { ArtifactItem } from '@/types/artifact';
-import type { AssistantMessage, BubbleCard } from '@/types/chat';
+import type { AssistantMessage, BubbleCard, MeetingSubSession } from '@/types/chat';
 import styles from './index.module.scss';
 
 interface AssistantBubbleBoxProps {
@@ -49,6 +50,8 @@ interface AssistantMessageViewProps {
   noteTopics?: string[];
   /** 交互卡片提交：把选中的值交给上层生成后续回复 */
   onCardSubmit?: (cardId: BubbleCard['id'], values: string[]) => void;
+  /** 点击会外同步的「会中子会话」卡片 */
+  onOpenSubSession?: (subSession: MeetingSubSession) => void;
   /** 只在最新一条消息上展示追问建议 */
   showFollowUps?: boolean;
 }
@@ -65,6 +68,7 @@ export const AssistantMessageView: FC<AssistantMessageViewProps> = ({
   onOpenArtifact,
   onOpenNote,
   onCardSubmit,
+  onOpenSubSession,
   showFollowUps = true,
 }) => {
   const isPlain = shape === 'plain';
@@ -149,6 +153,12 @@ export const AssistantMessageView: FC<AssistantMessageViewProps> = ({
             summary={message.recordingSummary}
             onOpen={onOpenNote}
           />
+        </div>
+      )}
+
+      {message.subSession && (
+        <div className={styles.cardSlot}>
+          <MeetingSessionCard subSession={message.subSession} onOpen={onOpenSubSession} />
         </div>
       )}
 

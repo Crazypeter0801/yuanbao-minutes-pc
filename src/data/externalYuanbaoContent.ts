@@ -1,0 +1,158 @@
+import { createId } from '@/data/yuanbaoContent';
+import type { ArtifactItem } from '@/types/artifact';
+import type {
+  AssistantMessage,
+  ChatMessage,
+  MeetingSubSession,
+  RichBlock,
+  SubSessionPreviewItem,
+} from '@/types/chat';
+
+/** 会外元宝独立窗口的初始欢迎消息（与会中自动纪要会话隔离，作为主 Session 示意） */
+export function buildExternalWelcomeMessage(): AssistantMessage {
+  return {
+    id: 'external-yuanbao-welcome',
+    role: 'assistant',
+    createdAt: Date.now(),
+    bubbles: [
+      {
+        id: 'external-yuanbao-welcome-bubble',
+        blocks: [
+          {
+            type: 'paragraph',
+            runs: [
+              {
+                text: '你好，这里是会外元宝窗口。你可以在这里随时提问、整理待办，或持续跟进各场会议的进展。',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function extractBlockText(block: RichBlock): string {
+  if (block.type === 'paragraph') {
+    return block.runs.map((run) => run.text).join('').trim();
+  }
+  if (block.type === 'heading') {
+    return block.text.trim();
+  }
+  return block.items[0]?.map((run) => run.text).join('').trim() ?? '';
+}
+
+/** 从单条会中消息提取用于卡片预览的一行摘要 */
+export function extractMessagePreview(message: ChatMessage): SubSessionPreviewItem | null {
+  if (message.role === 'user') {
+    const text =
+      message.text.trim() || (message.artifact ? `发送文件「${message.artifact.name}」` : '');
+    return text ? { role: 'user', text } : null;
+  }
+
+  for (const bubble of message.bubbles) {
+    for (const block of bubble.blocks) {
+      const text = extractBlockText(block);
+      if (text) {
+        return { role: 'assistant', text };
+      }
+    }
+    if (bubble.fold?.title) {
+      return { role: 'assistant', text: bubble.fold.title.trim() };
+    }
+    if (bubble.card?.title) {
+      return { role: 'assistant', text: bubble.card.title.trim() };
+    }
+  }
+
+  if (message.recordingTitle || message.recordingCard) {
+    return {
+      role: 'assistant',
+      text: (message.recordingTitle ?? '已开启元宝笔记自动记录').trim(),
+    };
+  }
+
+  if (message.artifact) {
+    return { role: 'assistant', text: `生成文件：${message.artifact.name}` };
+  }
+
+  return null;
+}
+
+export interface BuildMeetingSubSessionParams {
+  topic: string;
+  duration: string;
+  memberCount: number;
+  summary: string;
+  messages: ChatMessage[];
+  artifacts: ArtifactItem[];
+  topics: string[];
+}
+
+/** 将会中所有消息、产物与话题打包为「会中子会话」快照 */
+export function buildMeetingSubSession(params: BuildMeetingSubSessionParams): MeetingSubSession {
+  const allPreviews = params.messages
+    .map(extractMessagePreview)
+    .filter((item): item is SubSessionPreviewItem => item !== null);
+
+  return {
+    id: createId('sub-session'),
+    topic: params.topic,
+    duration: params.duration,
+    memberCount: params.memberCount,
+    endedAt: Date.now(),
+    summary: params.summary,
+    messageCount: params.messages.length,
+    artifactCount: params.artifacts.length,
+    topics: [...params.topics],
+    previews: allPreviews.slice(-4),
+    messages: [...params.messages],
+    artifacts: [...params.artifacts],
+  };
+}
+
+/** 子会话弹窗内继续提问或产出文件后，刷新卡片的预览与计数快照 */
+export function updateMeetingSubSession(
+  previous: MeetingSubSession,
+  messages: ChatMessage[],
+  artifacts: ArtifactItem[],
+): MeetingSubSession {
+  const allPreviews = messages
+    .map(extractMessagePreview)
+    .filter((item): item is SubSessionPreviewItem => item !== null);
+
+  return {
+    ...previous,
+    messageCount: messages.length,
+    artifactCount: artifacts.length,
+    previews: allPreviews.slice(-4),
+    messages: [...messages],
+    artifacts: [...artifacts],
+  };
+}
+
+/** 构造离开会议后同步到会外主窗口的一条助手消息（携带会中子会话卡片） */
+export function buildSyncedMeetingMessage(subSession: MeetingSubSession): AssistantMessage {
+  return {
+    id: createId('meeting-sync'),
+    role: 'assistant',
+    createdAt: subSession.endedAt,
+    bubbles: [
+      {
+        id: createId('b'),
+        blocks: [
+          {
+            type: 'paragraph',
+            runs: [
+              { text: '会议「' },
+              { text: subSession.topic, bold: true },
+              { text: '」已结束，已将会中子会话的全部内容同步到会外。' },
+            ],
+          },
+        ],
+      },
+    ],
+    subSession,
+    followUps: ['总结刚才会议的待办', '帮我整理会后跟进邮件'],
+  };
+}

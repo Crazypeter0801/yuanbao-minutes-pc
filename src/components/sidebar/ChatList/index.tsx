@@ -3,7 +3,7 @@ import { AssistantMessageView } from '@/components/sidebar/AssistantMessageView'
 import { ThinkingIndicator } from '@/components/sidebar/ThinkingIndicator';
 import { UserMessageView } from '@/components/sidebar/UserMessageView';
 import type { ArtifactItem } from '@/types/artifact';
-import type { BubbleCard, ChatMessage } from '@/types/chat';
+import type { BubbleCard, ChatMessage, MeetingSubSession } from '@/types/chat';
 import { formatDividerTime } from './formatTime';
 import styles from './index.module.scss';
 
@@ -25,6 +25,8 @@ interface ChatListProps {
   noteTopics?: string[];
   /** 交互卡片提交 */
   onCardSubmit?: (cardId: BubbleCard['id'], values: string[]) => void;
+  /** 点击会外同步的「会中子会话」卡片 */
+  onOpenSubSession?: (subSession: MeetingSubSession) => void;
 }
 
 /**
@@ -44,6 +46,7 @@ export const ChatList: FC<ChatListProps> = ({
   onOpenNote,
   noteTopics,
   onCardSubmit,
+  onOpenSubSession,
 }) => {
   const lastRole = messages[messages.length - 1]?.role;
 
@@ -79,6 +82,7 @@ export const ChatList: FC<ChatListProps> = ({
                   onOpenNote={onOpenNote}
                   noteTopics={noteTopics}
                   onCardSubmit={onCardSubmit}
+                  onOpenSubSession={onOpenSubSession}
                   // 只留最后一轮的追问：元宝说了下一句，旧提问就收起
                   showFollowUps={index === messages.length - 1}
                 />

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { WINDOW_TOAST_ROOT_ID } from "@/components/common/Toast";
 import { DemoToolbar } from "@/components/demo/DemoToolbar";
 import { MeetingTitleBar } from "@/components/meeting/MeetingTitleBar";
@@ -9,6 +16,7 @@ import { FloatingWindow } from "@/components/sidebar/FloatingWindow";
 import { MembersSidebar } from "@/components/sidebar/MembersSidebar";
 import { SideDock, type SideAppId } from "@/components/sidebar/SideDock";
 import { SIDE_APP_ORDER } from "@/components/sidebar/SideDock/apps";
+import { SubSessionWindow } from "@/components/sidebar/SubSessionWindow";
 import { YuanbaoSidebar } from "@/components/YuanbaoSidebar";
 import { AGENT_TASKS, getRunningTaskStatus } from "@/data/agentTasks";
 import {
@@ -23,14 +31,21 @@ import {
 } from "@/data/artifacts";
 import { buildAutoNote } from "@/data/autoNotes";
 import type { CommandItem } from "@/data/commands";
-import { SHARE_TO_GROUP_LABEL } from "@/data/meetingSession";
+import {
+  buildMeetingSubSession,
+  buildSyncedMeetingMessage,
+  updateMeetingSubSession,
+} from "@/data/externalYuanbaoContent";
+import { meetingSession, SHARE_TO_GROUP_LABEL } from "@/data/meetingSession";
 import { topicAt } from "@/data/meetingTopics";
 import { buildPollPostedMessage, teamBuildingPoll } from "@/data/polls";
 import { matchScenario } from "@/data/proactiveScenarios";
 import { buildScreenshotNote, meetingShotSrc } from "@/data/yuanbaoContent";
+import { useExternalYuanbaoSession } from "@/hooks/useExternalYuanbaoSession";
 import { useMeetingChat } from "@/hooks/useMeetingChat";
 import { useYuanbaoSession } from "@/hooks/useYuanbaoSession";
 import type { ArtifactItem } from "@/types/artifact";
+import type { ChatMessage, MeetingSubSession } from "@/types/chat";
 import styles from "./App.module.scss";
 
 /** 侧栏停靠状态 + 弹出独立浮窗列表；active 为 null 表示侧栏区为空、主窗口向左收缩 */
@@ -110,6 +125,7 @@ function openDockApp(state: DockState, app: SideAppId): DockState {
 /** 「建一个 PDF / PPT / 文件」这类说法都算要生成产物 */
 const CREATE_FILE_PATTERN = /创建|建个|生成|做一?份|出一份/;
 const FILE_KIND_PATTERN = /pdf|ppt|幻灯片|文件|纪要文档/i;
+const EXTERNAL_YUANBAO_KEY = "external-yuanbao";
 
 export default function App() {
   const [dock, setDock] = useState<DockState>({
@@ -206,6 +222,86 @@ export default function App() {
   /** 从弹幕浮层「聊天 >」进来时，把焦点放进聊天输入框 */
   const [chatFocusSignal, setChatFocusSignal] = useState(0);
 
+  /** 会外元宝独立窗口状态与独立会话（作为主 Session 示意，与会中侧栏隔离） */
+  const externalChat = useExternalYuanbaoSession();
+  const [externalArtifacts, setExternalArtifacts] = useState<ArtifactItem[]>([]);
+  const [externalYuanbaoOpen, setExternalYuanbaoOpen] = useState(true);
+  const [externalDetailOpen, setExternalDetailOpen] = useState(false);
+  const [meetingStatus, setMeetingStatus] = useState<"in-meeting" | "ended">("in-meeting");
+  const [subSessions, setSubSessions] = useState<Record<string, MeetingSubSession>>({});
+  const subSessionsRef = useRef<Record<string, MeetingSubSession>>({});
+  subSessionsRef.current = subSessions;
+  const [openSubSessionIds, setOpenSubSessionIds] = useState<string[]>([]);
+  const syncTimerRef = useRef<number | null>(null);
+  const [floatingZOrder, setFloatingZOrder] = useState<string[]>([EXTERNAL_YUANBAO_KEY]);
+
+  useEffect(
+    () => () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    },
+    [],
+  );
+  const [externalDefaultOffset, setExternalDefaultOffset] = useState<{ x: number; y: number }>({
+    x: 16,
+    y: 20,
+  });
+
+  const focusWindowKey = useCallback(
+    (key: string) =>
+      setFloatingZOrder((order) => [...order.filter((item) => item !== key), key]),
+    [],
+  );
+
+  const getWindowZIndex = (key: string) => {
+    const idx = floatingZOrder.indexOf(key);
+    return 40 + (idx === -1 ? 0 : idx);
+  };
+
+  const toggleExternalYuanbao = useCallback(() => {
+    setExternalYuanbaoOpen((open) => {
+      const next = !open;
+      if (next) {
+        focusWindowKey(EXTERNAL_YUANBAO_KEY);
+      }
+      return next;
+    });
+  }, [focusWindowKey]);
+
+  useLayoutEffect(() => {
+    const updateExternalOffset = () => {
+      const FLOATING_W = 376;
+      const FLOATING_H = 766;
+      const SAFE_MARGIN = 16;
+      const idealX = windowPos.x - FLOATING_W - 24;
+      const idealY = windowPos.y + 20;
+
+      const stageRect = stageElRef.current?.getBoundingClientRect();
+      if (!stageRect || typeof window === "undefined") {
+        setExternalDefaultOffset({ x: idealX, y: idealY });
+        return;
+      }
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const rightReserve = vw >= 1560 ? 148 : 20;
+      const minStageX = SAFE_MARGIN - stageRect.left;
+      const maxStageX = vw - rightReserve - FLOATING_W - stageRect.left;
+      const minStageY = SAFE_MARGIN - stageRect.top;
+      const maxStageY = Math.max(minStageY, vh - SAFE_MARGIN - FLOATING_H - stageRect.top);
+
+      setExternalDefaultOffset({
+        x: Math.round(Math.min(maxStageX, Math.max(minStageX, idealX))),
+        y: Math.round(Math.min(maxStageY, Math.max(minStageY, idealY))),
+      });
+    };
+
+    updateExternalOffset();
+    window.addEventListener("resize", updateExternalOffset);
+    return () => window.removeEventListener("resize", updateExternalOffset);
+  }, [windowPos.x, windowPos.y]);
+
   const toggleApp = useCallback((app: SideAppId) => setDock((state) => toggleDockApp(state, app)), []);
   const openApp = useCallback((app: SideAppId) => setDock((state) => openDockApp(state, app)), []);
   const closeApp = useCallback(
@@ -213,13 +309,15 @@ export default function App() {
     [],
   );
   const popOutApp = useCallback(
-    (app: SideAppId) =>
+    (app: SideAppId) => {
+      focusWindowKey(app);
       setDock((state) => {
         const nextDock = removeFromDock(state, app);
         const nextFloating = [...state.floating.filter((id) => id !== app), app];
         return { ...nextDock, floating: nextFloating };
-      }),
-    [],
+      });
+    },
+    [focusWindowKey],
   );
   const dockBackApp = useCallback((app: SideAppId) => setDock((state) => openDockApp(state, app)), []);
   const closeFloatingApp = useCallback(
@@ -227,13 +325,15 @@ export default function App() {
     [],
   );
   const focusFloatingApp = useCallback(
-    (app: SideAppId) =>
+    (app: SideAppId) => {
+      focusWindowKey(app);
       setDock((state) =>
         state.floating[state.floating.length - 1] === app
           ? state
           : { ...state, floating: [...state.floating.filter((id) => id !== app), app] },
-      ),
-    [],
+      );
+    },
+    [focusWindowKey],
   );
   const closeAll = useCallback(() => setDock((state) => ({ ...state, active: null })), []);
   const handleDockClosed = useCallback(
@@ -249,6 +349,128 @@ export default function App() {
   const lastArtifact = useRef<ArtifactItem | null>(null);
   const [topicCount, setTopicCount] = useState(0);
   const noteTopics = Array.from({ length: topicCount }, (_, index) => topicAt(index));
+
+  /** 离开会议：将会中子会话的所有内容打包为一张同步卡片，推入会外元宝主窗口 */
+  const handleLeaveMeeting = useCallback(() => {
+    if (meetingStatus === "ended") {
+      return;
+    }
+    const subSession = buildMeetingSubSession({
+      topic: meetingSession.topic,
+      duration: meetingSession.duration,
+      memberCount: meetingSession.groupMembers,
+      summary: meetingSession.summary,
+      messages: chat.messages,
+      artifacts,
+      topics: noteTopics,
+    });
+    const syncedMessage = buildSyncedMeetingMessage(subSession);
+
+    setSubSessions((previous) => ({ ...previous, [subSession.id]: subSession }));
+    setMeetingStatus("ended");
+    setDock((state) => ({ ...state, floating: [] }));
+    setPollOpen(false);
+    setHasSimulatedTask(false);
+    setExternalArtifacts((previous) => {
+      const existingIds = new Set(previous.map((item) => item.id));
+      const added = artifacts.filter((item) => !existingIds.has(item.id));
+      return [...added, ...previous];
+    });
+    setExternalYuanbaoOpen(true);
+    focusWindowKey(EXTERNAL_YUANBAO_KEY);
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      externalChat.push(syncedMessage);
+      syncTimerRef.current = null;
+    }, 350);
+  }, [artifacts, chat.messages, externalChat, focusWindowKey, meetingStatus, noteTopics]);
+
+  /** 重新入会：重置会中子会话，便于再次演示离开同步流程 */
+  const handleRejoinMeeting = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    chat.reset();
+    setArtifacts([noteArtifact]);
+    setTopicCount(0);
+    noteIndex.current = 0;
+    lastArtifact.current = null;
+    setYuanbaoDetailOpen(false);
+    setDock({
+      apps: ["yuanbao", "chat", "members"],
+      active: "yuanbao",
+      floating: [],
+    });
+    setMeetingStatus("in-meeting");
+  }, [chat]);
+
+  /** 点击会外同步卡片：弹出独立子会话窗口（再次打开保留上次追问记录） */
+  const handleOpenSubSession = useCallback(
+    (subSession: MeetingSubSession) => {
+      setSubSessions((previous) =>
+        previous[subSession.id] ? previous : { ...previous, [subSession.id]: subSession },
+      );
+      setOpenSubSessionIds((ids) => (ids.includes(subSession.id) ? ids : [...ids, subSession.id]));
+      focusWindowKey(subSession.id);
+    },
+    [focusWindowKey],
+  );
+
+  const handleCloseSubSession = useCallback(
+    (id: string) => setOpenSubSessionIds((ids) => ids.filter((item) => item !== id)),
+    [],
+  );
+
+  /** 子会话弹窗内继续提问或产出文件后，回写快照并同步会外卡片计数/预览 */
+  const handleSyncSubSession = useCallback(
+    (id: string, messages: ChatMessage[], nextArtifacts: ArtifactItem[]) => {
+      const current = subSessionsRef.current[id];
+      if (!current) {
+        return;
+      }
+      const updated = updateMeetingSubSession(current, messages, nextArtifacts);
+      subSessionsRef.current = { ...subSessionsRef.current, [id]: updated };
+      setSubSessions((previous) => ({ ...previous, [id]: updated }));
+      externalChat.updateSubSession(updated);
+      setExternalArtifacts((previous) => {
+        const existingIds = new Set(previous.map((item) => item.id));
+        const added = nextArtifacts.filter((item) => !existingIds.has(item.id));
+        return added.length > 0 ? [...added, ...previous] : previous;
+      });
+    },
+    [externalChat],
+  );
+
+  /** 计算子会话弹窗默认位置：紧邻会外主窗口右侧居中展开（640×520），并按视口边界夹紧 */
+  const computeSubSessionDefaultOffset = (index: number) => {
+    const SUB_SESSION_W = 640;
+    const SUB_SESSION_H = 520;
+    const SAFE_MARGIN = 16;
+    const idealX = externalDefaultOffset.x + 376 + 24 + index * 24;
+    const idealY = externalDefaultOffset.y + Math.round((766 - SUB_SESSION_H) / 2) + index * 20;
+
+    const stageRect = stageElRef.current?.getBoundingClientRect();
+    if (!stageRect || typeof window === "undefined") {
+      return { x: idealX, y: idealY };
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rightReserve = vw >= 1560 ? 148 : 20;
+    const minStageX = SAFE_MARGIN - stageRect.left;
+    const maxStageX = vw - rightReserve - SUB_SESSION_W - stageRect.left;
+    const minStageY = SAFE_MARGIN - stageRect.top;
+    const maxStageY = Math.max(minStageY, vh - SAFE_MARGIN - SUB_SESSION_H - stageRect.top);
+
+    return {
+      x: Math.round(Math.min(maxStageX, Math.max(minStageX, idealX))),
+      y: Math.round(Math.min(maxStageY, Math.max(minStageY, idealY))),
+    };
+  };
 
   const createArtifact = (kind: ArtifactKind, title: string) => {
     const created = buildArtifact(kind, title);
@@ -390,72 +612,122 @@ export default function App() {
       <div className={styles.frame}>
         {/* 固定 1397×806 舞台锚点（Figma 811:24867）：主窗口靠左停放，侧栏全部关闭或浮出时向左收缩到 1019，左侧会中区原地不动 */}
         <div ref={stageElRef} className={styles.windowStage}>
-          <div
-            ref={windowElRef}
-            className={`${styles.window} ${windowDragging ? styles.windowDragging : ""}`}
-            id={WINDOW_TOAST_ROOT_ID}
-            style={{ transform: `translate3d(${windowPos.x}px, ${windowPos.y}px, 0)` }}
-          >
-            {/* 顶部状态栏（Figma 811:24870 win状态栏）：横跨会议区与侧栏上方 */}
-            <MeetingTitleBar
-              dragHandlers={{
-                dragging: windowDragging,
-                onPointerDown: handleWindowDragDown,
-                onPointerMove: handleWindowDragMove,
-                onPointerUp: handleWindowDragUp,
-              }}
-            />
-            <div className={styles.workspaceRow}>
-              <div className={styles.meetingArea}>
-                <MeetingWindow
-                  activeApp={dock.active}
-                  openApps={openApps}
-                  onToggleApp={toggleApp}
-                  barrage={meetingChat.barrage}
-                  onSendBarrage={meetingChat.send}
-                  onOpenChat={() => {
-                    openApp("chat");
-                    setChatFocusSignal((value) => value + 1);
+          {meetingStatus === "in-meeting" && (
+            <>
+              <div
+                ref={windowElRef}
+                className={`${styles.window} ${windowDragging ? styles.windowDragging : ""}`}
+                id={WINDOW_TOAST_ROOT_ID}
+                style={{ transform: `translate3d(${windowPos.x}px, ${windowPos.y}px, 0)` }}
+              >
+                {/* 顶部状态栏（Figma 811:24870 win状态栏）：横跨会议区与侧栏上方 */}
+                <MeetingTitleBar
+                  dragHandlers={{
+                    dragging: windowDragging,
+                    onPointerDown: handleWindowDragDown,
+                    onPointerMove: handleWindowDragMove,
+                    onPointerUp: handleWindowDragUp,
                   }}
                 />
-                {pollOpen && (
-                  <PollComposer
-                    draft={teamBuildingPoll}
-                    onClose={() => setPollOpen(false)}
-                    onSubmit={() => {
-                      setPollOpen(false);
-                      chat.push(buildPollPostedMessage(teamBuildingPoll.title));
-                    }}
+                <div className={styles.workspaceRow}>
+                  <div className={styles.meetingArea}>
+                    <MeetingWindow
+                      activeApp={dock.active}
+                      openApps={openApps}
+                      onToggleApp={toggleApp}
+                      barrage={meetingChat.barrage}
+                      onSendBarrage={meetingChat.send}
+                      onOpenChat={() => {
+                        openApp("chat");
+                        setChatFocusSignal((value) => value + 1);
+                      }}
+                      onLeaveMeeting={handleLeaveMeeting}
+                    />
+                    {pollOpen && (
+                      <PollComposer
+                        draft={teamBuildingPoll}
+                        onClose={() => setPollOpen(false)}
+                        onSubmit={() => {
+                          setPollOpen(false);
+                          chat.push(buildPollPostedMessage(teamBuildingPoll.title));
+                        }}
+                      />
+                    )}
+                  </div>
+                  <SideDock
+                    apps={dock.apps}
+                    active={dock.active}
+                    onSelect={openApp}
+                    onCloseApp={closeApp}
+                    onPopOutApp={popOutApp}
+                    onCloseAll={closeAll}
+                    onToggleYuanbaoDetail={() => setYuanbaoDetailOpen((open) => !open)}
+                    onClosed={handleDockClosed}
+                    renderApp={(id, { showHeader }) => renderAppContent(id, showHeader, false)}
                   />
-                )}
+                </div>
               </div>
-              <SideDock
-                apps={dock.apps}
-                active={dock.active}
-                onSelect={openApp}
-                onCloseApp={closeApp}
-                onPopOutApp={popOutApp}
-                onCloseAll={closeAll}
-                onToggleYuanbaoDetail={() => setYuanbaoDetailOpen((open) => !open)}
-                onClosed={handleDockClosed}
-                renderApp={(id, { showHeader }) => renderAppContent(id, showHeader, false)}
-              />
-            </div>
-          </div>
 
-          {dock.floating.map((id, index) => (
+              {dock.floating.map((id, index) => (
+                <FloatingWindow
+                  key={id}
+                  id={id}
+                  defaultOffset={computeFloatingDefaultOffset(index)}
+                  zIndex={getWindowZIndex(id)}
+                  onFocus={() => focusFloatingApp(id)}
+                  onDockBack={() => dockBackApp(id)}
+                  onClose={() => closeFloatingApp(id)}
+                >
+                  {renderAppContent(id, false, true)}
+                </FloatingWindow>
+              ))}
+            </>
+          )}
+
+          {externalYuanbaoOpen && (
             <FloatingWindow
-              key={id}
-              id={id}
-              defaultOffset={computeFloatingDefaultOffset(index)}
-              zIndex={40 + index}
-              onFocus={() => focusFloatingApp(id)}
-              onDockBack={() => dockBackApp(id)}
-              onClose={() => closeFloatingApp(id)}
+              key={EXTERNAL_YUANBAO_KEY}
+              id="yuanbao"
+              title="元宝"
+              badge="会外"
+              defaultOffset={externalDefaultOffset}
+              zIndex={getWindowZIndex(EXTERNAL_YUANBAO_KEY)}
+              onFocus={() => focusWindowKey(EXTERNAL_YUANBAO_KEY)}
+              onClose={() => setExternalYuanbaoOpen(false)}
             >
-              {renderAppContent(id, false, true)}
+              <YuanbaoSidebar
+                chat={externalChat}
+                artifacts={externalArtifacts}
+                onClose={() => setExternalYuanbaoOpen(false)}
+                onSubmit={(text) => externalChat.ask(text)}
+                showHeader={false}
+                placeholder="和会外元宝聊聊"
+                toastPlacement="top"
+                detailOpen={externalDetailOpen}
+                onDetailOpenChange={setExternalDetailOpen}
+                hasActiveTasks={false}
+                onOpenSubSession={handleOpenSubSession}
+              />
             </FloatingWindow>
-          ))}
+          )}
+
+          {openSubSessionIds.map((id, index) => {
+            const session = subSessions[id];
+            if (!session) {
+              return null;
+            }
+            return (
+              <SubSessionWindow
+                key={id}
+                subSession={session}
+                defaultOffset={computeSubSessionDefaultOffset(index)}
+                zIndex={getWindowZIndex(id)}
+                onFocus={() => focusWindowKey(id)}
+                onClose={() => handleCloseSubSession(id)}
+                onSync={handleSyncSubSession}
+              />
+            );
+          })}
         </div>
       </div>
 
@@ -465,6 +737,11 @@ export default function App() {
           onCommand={runCommand}
           taskSimulated={hasSimulatedTask}
           onToggleTaskSimulated={() => setHasSimulatedTask((active) => !active)}
+          externalYuanbaoOpen={externalYuanbaoOpen}
+          onToggleExternalYuanbao={toggleExternalYuanbao}
+          meetingEnded={meetingStatus === "ended"}
+          onLeaveMeeting={handleLeaveMeeting}
+          onRejoinMeeting={handleRejoinMeeting}
         />
       </div>
     </div>

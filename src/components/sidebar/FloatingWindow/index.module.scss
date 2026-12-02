@@ -94,6 +94,25 @@
   white-space: nowrap;
 }
 
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--wm-color-agent-badge-green-soft);
+  color: var(--wm-color-brand-yuanbao);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badgeBlue {
+  background-color: var(--wm-color-brand-primary-soft);
+  color: var(--wm-color-brand-primary);
+}
+
 .actions {
   display: flex;
   align-items: center;
