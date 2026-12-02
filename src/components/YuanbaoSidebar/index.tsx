@@ -55,6 +55,8 @@ interface YuanbaoSidebarProps {
   toastPlacement?: "window" | "top" | "bottom";
   /** 是否展示顶部元宝形象与状态胶囊（默认 true；子会话弹窗可关闭） */
   showTopActivity?: boolean;
+  /** 是否只读查看模式（隐藏底部输入框与追问建议，子会话弹窗使用） */
+  readOnly?: boolean;
   /** 点击会外同步的「会中子会话」卡片，弹出独立子会话窗口 */
   onOpenSubSession?: (subSession: MeetingSubSession) => void;
 }
@@ -79,6 +81,7 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
   placeholder = "和元宝聊聊",
   toastPlacement = "window",
   showTopActivity = true,
+  readOnly = false,
   onOpenSubSession,
 }) => {
   const { toast, showToast } = useToast();
@@ -173,7 +176,7 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
 
   const resolvedTaskStatus = taskStatusText ?? getRunningTaskStatus(AGENT_TASKS, 0);
   const topActivityActive = hasActiveTasks || chat.isThinking;
-  const reservedFooterHeight = Math.max(footerHeight, 64);
+  const reservedFooterHeight = readOnly ? 0 : Math.max(footerHeight, 64);
 
   return (
     <div className={styles.panel}>
@@ -218,56 +221,58 @@ export const YuanbaoSidebar: FC<YuanbaoSidebarProps> = ({
             messages={chat.messages}
             shape="round"
             isThinking={showTopActivity ? false : chat.isThinking}
-            onFollowUp={send}
+            onFollowUp={readOnly ? undefined : send}
             onOpenSource={openSource}
             onOpenArtifact={openArtifact}
             onOpenNote={openNote}
             noteTopics={noteTopics}
-            onCardSubmit={submitCard}
+            onCardSubmit={readOnly ? undefined : submitCard}
             onOpenSubSession={onOpenSubSession}
           />
         </MessageStream>
 
-        <div
-          className={`${styles.footer} ${hasBottomOverflow ? styles.footerFadeVisible : ""}`}
-          data-bottom-fade-visible={hasBottomOverflow ? "true" : "false"}
-          ref={footerRef}
-        >
-          <button
-            type="button"
-            className={`${styles.scrollToBottomBtn} ${
-              showScrollToBottom ? styles.scrollToBottomBtnVisible : ""
-            }`}
-            aria-label="回到底部"
-            title="回到底部"
-            aria-hidden={!showScrollToBottom}
-            tabIndex={showScrollToBottom ? 0 : -1}
-            data-scroll-to-bottom-visible={showScrollToBottom ? "true" : "false"}
-            onClick={() => streamRef.current?.scrollToBottom("smooth")}
+        {!readOnly && (
+          <div
+            className={`${styles.footer} ${hasBottomOverflow ? styles.footerFadeVisible : ""}`}
+            data-bottom-fade-visible={hasBottomOverflow ? "true" : "false"}
+            ref={footerRef}
           >
-            <svg
-              className={styles.scrollToBottomIcon}
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
+            <button
+              type="button"
+              className={`${styles.scrollToBottomBtn} ${
+                showScrollToBottom ? styles.scrollToBottomBtnVisible : ""
+              }`}
+              aria-label="回到底部"
+              title="回到底部"
+              aria-hidden={!showScrollToBottom}
+              tabIndex={showScrollToBottom ? 0 : -1}
+              data-scroll-to-bottom-visible={showScrollToBottom ? "true" : "false"}
+              onClick={() => streamRef.current?.scrollToBottom("smooth")}
             >
-              <path
-                d="M4.25 6.25L8 10L11.75 6.25"
-                stroke="currentColor"
-                strokeWidth="1.65"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <ChatInput
-            placeholder={placeholder}
-            onSubmit={send}
-            onToolAction={(label) => showToast(`${label}（演示）`)}
-          />
-        </div>
+              <svg
+                className={styles.scrollToBottomIcon}
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4.25 6.25L8 10L11.75 6.25"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <ChatInput
+              placeholder={placeholder}
+              onSubmit={send}
+              onToolAction={(label) => showToast(`${label}（演示）`)}
+            />
+          </div>
+        )}
 
         {detailOpen && (
           <AgentDetail

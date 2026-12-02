@@ -11,6 +11,10 @@ export interface TextRun {
   bold?: boolean;
   /** 参会人名：渲染成浅蓝底胶囊，人名可能出现在句中，不限于开头 */
   mention?: boolean;
+  /** 行内可点击链接：蓝字，点击交给气泡的 onLinkClick */
+  link?: boolean;
+  /** 文字前的行内图标：meeting＝摄像头（会议），跟随文字颜色 */
+  icon?: 'meeting';
 }
 
 /** 富文本块：段落 / 小标题 / 无序列表 */
@@ -90,6 +94,8 @@ export interface MeetingSubSession {
   duration: string;
   /** 参会人数 */
   memberCount: number;
+  /** 会议对你而言如何结束：left＝你已离开这个会议，ended＝这个会议已结束 */
+  endReason: 'left' | 'ended';
   /** 会议结束时间戳 */
   endedAt: number;
   /** 会议兜底摘要 */
@@ -135,6 +141,8 @@ export interface AssistantMessage {
   recordingSummary?: string;
   /** 离开会议后同步到会外的「会中子会话」卡片 */
   subSession?: MeetingSubSession;
+  /** 离开会议后延迟生成的会后纪要预览卡 */
+  postMeetingNoteCard?: boolean;
   /** 追问建议 */
   followUps?: string[];
   /** 元宝主动记下的笔记（实时纪要、阶段小结、截图记录）；回答用户提问的消息不算 */

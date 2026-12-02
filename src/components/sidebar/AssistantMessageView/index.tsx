@@ -6,6 +6,7 @@ import { ArtifactCard } from '@/components/sidebar/ArtifactCard';
 import { FoldCard } from '@/components/sidebar/FoldCard';
 import { MeetingSessionCard } from '@/components/sidebar/MeetingSessionCard';
 import { MessageCard } from '@/components/sidebar/MessageCard';
+import { PostMeetingNoteCard } from '@/components/sidebar/PostMeetingNoteCard';
 import { RecordingCard } from '@/components/sidebar/RecordingCard';
 import { RichText } from '@/components/sidebar/RichText';
 import { useSquircle } from '@/hooks/useSquircle';
@@ -100,6 +101,7 @@ export const AssistantMessageView: FC<AssistantMessageViewProps> = ({
               >
                 <RichText
                   blocks={bubble.blocks}
+                  onLinkClick={onOpenNote}
                   trailing={
                     bubble.withLink ? (
                       <Pressable
@@ -162,10 +164,16 @@ export const AssistantMessageView: FC<AssistantMessageViewProps> = ({
         </div>
       )}
 
-      {showFollowUps && message.followUps && message.followUps.length > 0 && (
+      {message.postMeetingNoteCard && (
+        <div className={styles.cardSlot}>
+          <PostMeetingNoteCard onOpen={onOpenNote} />
+        </div>
+      )}
+
+      {showFollowUps && onFollowUp && message.followUps && message.followUps.length > 0 && (
         <div className={styles.followUps}>
           {message.followUps.map((text) => (
-            <Pressable className={styles.followUp} key={text} onClick={() => onFollowUp?.(text)}>
+            <Pressable className={styles.followUp} key={text} onClick={() => onFollowUp(text)}>
               <span className={styles.followUpIcon} aria-hidden="true">
                 <IconFollowUpNext width={16} height={16} />
               </span>

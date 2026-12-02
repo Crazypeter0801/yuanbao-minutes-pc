@@ -33,8 +33,8 @@ import { buildAutoNote } from "@/data/autoNotes";
 import type { CommandItem } from "@/data/commands";
 import {
   buildMeetingSubSession,
+  buildPostMeetingNoteMessage,
   buildSyncedMeetingMessage,
-  updateMeetingSubSession,
 } from "@/data/externalYuanbaoContent";
 import { meetingSession, SHARE_TO_GROUP_LABEL } from "@/data/meetingSession";
 import { topicAt } from "@/data/meetingTopics";
@@ -45,7 +45,7 @@ import { useExternalYuanbaoSession } from "@/hooks/useExternalYuanbaoSession";
 import { useMeetingChat } from "@/hooks/useMeetingChat";
 import { useYuanbaoSession } from "@/hooks/useYuanbaoSession";
 import type { ArtifactItem } from "@/types/artifact";
-import type { ChatMessage, MeetingSubSession } from "@/types/chat";
+import type { MeetingSubSession } from "@/types/chat";
 import styles from "./App.module.scss";
 
 /** 侧栏停靠状态 + 弹出独立浮窗列表；active 为 null 表示侧栏区为空、主窗口向左收缩 */
@@ -229,16 +229,18 @@ export default function App() {
   const [externalDetailOpen, setExternalDetailOpen] = useState(false);
   const [meetingStatus, setMeetingStatus] = useState<"in-meeting" | "ended">("in-meeting");
   const [subSessions, setSubSessions] = useState<Record<string, MeetingSubSession>>({});
-  const subSessionsRef = useRef<Record<string, MeetingSubSession>>({});
-  subSessionsRef.current = subSessions;
   const [openSubSessionIds, setOpenSubSessionIds] = useState<string[]>([]);
   const syncTimerRef = useRef<number | null>(null);
+  const postMeetingNoteTimerRef = useRef<number | null>(null);
   const [floatingZOrder, setFloatingZOrder] = useState<string[]>([EXTERNAL_YUANBAO_KEY]);
 
   useEffect(
     () => () => {
       if (syncTimerRef.current !== null) {
         window.clearTimeout(syncTimerRef.current);
+      }
+      if (postMeetingNoteTimerRef.current !== null) {
+        window.clearTimeout(postMeetingNoteTimerRef.current);
       }
     },
     [],
@@ -382,9 +384,16 @@ export default function App() {
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current);
     }
+    if (postMeetingNoteTimerRef.current !== null) {
+      window.clearTimeout(postMeetingNoteTimerRef.current);
+    }
     syncTimerRef.current = window.setTimeout(() => {
       externalChat.push(syncedMessage);
       syncTimerRef.current = null;
+      postMeetingNoteTimerRef.current = window.setTimeout(() => {
+        externalChat.push(buildPostMeetingNoteMessage());
+        postMeetingNoteTimerRef.current = null;
+      }, 3_000);
     }, 350);
   }, [artifacts, chat.messages, externalChat, focusWindowKey, meetingStatus, noteTopics]);
 
@@ -393,6 +402,10 @@ export default function App() {
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
+    }
+    if (postMeetingNoteTimerRef.current !== null) {
+      window.clearTimeout(postMeetingNoteTimerRef.current);
+      postMeetingNoteTimerRef.current = null;
     }
     chat.reset();
     setArtifacts([noteArtifact]);
@@ -423,26 +436,6 @@ export default function App() {
   const handleCloseSubSession = useCallback(
     (id: string) => setOpenSubSessionIds((ids) => ids.filter((item) => item !== id)),
     [],
-  );
-
-  /** 子会话弹窗内继续提问或产出文件后，回写快照并同步会外卡片计数/预览 */
-  const handleSyncSubSession = useCallback(
-    (id: string, messages: ChatMessage[], nextArtifacts: ArtifactItem[]) => {
-      const current = subSessionsRef.current[id];
-      if (!current) {
-        return;
-      }
-      const updated = updateMeetingSubSession(current, messages, nextArtifacts);
-      subSessionsRef.current = { ...subSessionsRef.current, [id]: updated };
-      setSubSessions((previous) => ({ ...previous, [id]: updated }));
-      externalChat.updateSubSession(updated);
-      setExternalArtifacts((previous) => {
-        const existingIds = new Set(previous.map((item) => item.id));
-        const added = nextArtifacts.filter((item) => !existingIds.has(item.id));
-        return added.length > 0 ? [...added, ...previous] : previous;
-      });
-    },
-    [externalChat],
   );
 
   /** 计算子会话弹窗默认位置：紧邻会外主窗口右侧居中展开（640×520），并按视口边界夹紧 */
@@ -724,7 +717,6 @@ export default function App() {
                 zIndex={getWindowZIndex(id)}
                 onFocus={() => focusWindowKey(id)}
                 onClose={() => handleCloseSubSession(id)}
-                onSync={handleSyncSubSession}
               />
             );
           })}

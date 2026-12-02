@@ -157,6 +157,13 @@
   --wm-color-artifact-cover-accent: #8c4f10;
   --wm-color-artifact-cover-soft: #c9a77f;
   --wm-color-artifact-cover-line: rgba(0, 0, 0, 0.05);
+  /* 会后纪要预览卡（Figma 1228:7699） */
+  --wm-color-post-meeting-preview-line: rgba(0, 0, 0, 0.06);
+  --wm-gradient-post-meeting-preview: linear-gradient(
+    39.9378deg,
+    rgba(255, 255, 255, 0.3) 77.403%,
+    rgba(245, 245, 245, 0.3) 97.922%
+  );
 
   /* 输入框左侧添加按钮底（Figma 36:10814，#6666661F） */
   --wm-color-input-add-fill: rgba(102, 102, 102, 0.12);

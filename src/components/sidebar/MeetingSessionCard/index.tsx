@@ -1,6 +1,5 @@
 import type { FC } from 'react';
 import iconChevron from '@/assets/d2c/icons/subSession1197/icon-chevron.svg';
-import iconVideo from '@/assets/d2c/icons/subSession1197/icon-video.svg';
 import { Pressable } from '@/components/common/Pressable';
 import { useSquircle } from '@/hooks/useSquircle';
 import type { MeetingSubSession } from '@/types/chat';
@@ -15,7 +14,7 @@ interface MeetingSessionCardProps {
 
 /**
  * 会外主会话中展示的「会中子会话」同步卡片（Figma 1197:85061 短卡片）：
- * 328 宽白底圆角 20 + 浅描边，含会议图标与主题、右箭头、状态/时长/人数行，以及浅灰底对话摘录预览区。
+ * 328 宽白底圆角 20 + 浅描边，含会议主题、状态胶囊、右箭头、会议名与时长，以及浅灰底最近一组问答预览。
  */
 export const MeetingSessionCard: FC<MeetingSessionCardProps> = ({ subSession, onOpen }) => {
   const cardRef = useSquircle<HTMLSpanElement>(20, true);
@@ -24,17 +23,15 @@ export const MeetingSessionCard: FC<MeetingSessionCardProps> = ({ subSession, on
     <Pressable
       className={styles.cardWrap}
       onClick={() => onOpen?.(subSession)}
-      ariaLabel={`打开「${subSession.topic}」会中子会话窗口`}
+      ariaLabel={`打开在「${subSession.topic}」中与元宝的聊天记录`}
     >
       <span ref={cardRef} className={styles.card}>
         <span className={styles.header}>
           <span className={styles.titleGroup}>
-            <span className={styles.videoIcon} aria-hidden="true">
-              <img src={iconVideo} alt="" width={20} height={20} draggable={false} />
-            </span>
-            <span className={styles.title} title={subSession.topic}>
-              {subSession.topic}
-            </span>
+            <span className={styles.title}>与元宝的会中聊天</span>
+          </span>
+          <span className={styles.statusTag}>
+            {subSession.endReason === 'ended' ? '这个会议已结束' : '已离开这个会议'}
           </span>
           <span className={styles.chevronWrap} aria-hidden="true">
             <span className={styles.chevronRotated}>
@@ -43,8 +40,8 @@ export const MeetingSessionCard: FC<MeetingSessionCardProps> = ({ subSession, on
           </span>
         </span>
 
-        <span className={styles.meta}>
-          已结束 · {subSession.duration} · {subSession.memberCount} 人
+        <span className={styles.meta} title={`${subSession.topic} · ${subSession.duration}`}>
+          {subSession.topic} · {subSession.duration}
         </span>
 
         <span className={styles.previewBox}>

@@ -37,6 +37,38 @@
   font-weight: 600;
 }
 
+/* 行内链接：品牌蓝，悬浮加深并出下划线 */
+.link {
+  margin-right: 2px;
+  color: var(--wm-color-brand-primary);
+  cursor: pointer;
+  outline: none;
+  border-radius: 2px;
+  transition: color 120ms ease-out;
+
+  &:hover {
+    color: var(--wm-color-brand-primary-hover);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--wm-color-focus-ring);
+  }
+}
+
+/* 链接文字前的 16×16 会议摄像头：用原图做蒙版、底色取 currentColor，随链接一起变蓝、悬浮加深 */
+.meetingIcon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin: 0 2px;
+  vertical-align: -3px;
+  background-color: currentColor;
+  mask: url('@/assets/d2c/icons/subSession1197/icon-video.svg') center / 16px 16px no-repeat;
+  -webkit-mask: url('@/assets/d2c/icons/subSession1197/icon-video.svg') center / 16px 16px no-repeat;
+}
+
 .list {
   margin: 0;
   padding-left: 16px;

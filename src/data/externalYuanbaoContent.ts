@@ -83,51 +83,46 @@ export interface BuildMeetingSubSessionParams {
   topic: string;
   duration: string;
   memberCount: number;
+  /** 默认 left：目前只有「离开会议」入口 */
+  endReason?: MeetingSubSession['endReason'];
   summary: string;
   messages: ChatMessage[];
   artifacts: ArtifactItem[];
   topics: string[];
 }
 
+/** 卡片外露最近一组问答：先「你」的提问，紧接其后元宝的回答；没有提问时返回空，卡片回退展示摘要 */
+function buildLatestQaPreview(messages: ChatMessage[]): SubSessionPreviewItem[] {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role !== 'user') continue;
+    const question = extractMessagePreview(messages[i]);
+    if (!question) continue;
+    for (let j = i + 1; j < messages.length; j += 1) {
+      if (messages[j].role === 'user') break;
+      const answer = extractMessagePreview(messages[j]);
+      if (answer) return [question, answer];
+    }
+    return [question];
+  }
+  return [];
+}
+
 /** 将会中所有消息、产物与话题打包为「会中子会话」快照 */
 export function buildMeetingSubSession(params: BuildMeetingSubSessionParams): MeetingSubSession {
-  const allPreviews = params.messages
-    .map(extractMessagePreview)
-    .filter((item): item is SubSessionPreviewItem => item !== null);
-
   return {
     id: createId('sub-session'),
     topic: params.topic,
     duration: params.duration,
     memberCount: params.memberCount,
+    endReason: params.endReason ?? 'left',
     endedAt: Date.now(),
     summary: params.summary,
     messageCount: params.messages.length,
     artifactCount: params.artifacts.length,
     topics: [...params.topics],
-    previews: allPreviews.slice(-4),
+    previews: buildLatestQaPreview(params.messages),
     messages: [...params.messages],
     artifacts: [...params.artifacts],
-  };
-}
-
-/** 子会话弹窗内继续提问或产出文件后，刷新卡片的预览与计数快照 */
-export function updateMeetingSubSession(
-  previous: MeetingSubSession,
-  messages: ChatMessage[],
-  artifacts: ArtifactItem[],
-): MeetingSubSession {
-  const allPreviews = messages
-    .map(extractMessagePreview)
-    .filter((item): item is SubSessionPreviewItem => item !== null);
-
-  return {
-    ...previous,
-    messageCount: messages.length,
-    artifactCount: artifacts.length,
-    previews: allPreviews.slice(-4),
-    messages: [...messages],
-    artifacts: [...artifacts],
   };
 }
 
@@ -154,5 +149,30 @@ export function buildSyncedMeetingMessage(subSession: MeetingSubSession): Assist
     ],
     subSession,
     followUps: ['总结刚才会议的待办', '帮我整理会后跟进邮件'],
+  };
+}
+
+/** 构造会后纪要生成完成消息：先一句提示（摄像头图标 + 会议名蓝字可点），再出 Figma 1228:7699 文件预览卡。 */
+export function buildPostMeetingNoteMessage(): AssistantMessage {
+  return {
+    id: createId('post-meeting-note'),
+    role: 'assistant',
+    createdAt: Date.now(),
+    bubbles: [
+      {
+        id: createId('b'),
+        blocks: [
+          {
+            type: 'paragraph',
+            runs: [
+              { text: '你的' },
+              { text: '产品评审会', link: true, icon: 'meeting' },
+              { text: '元宝笔记生成好了' },
+            ],
+          },
+        ],
+      },
+    ],
+    postMeetingNoteCard: true,
   };
 }

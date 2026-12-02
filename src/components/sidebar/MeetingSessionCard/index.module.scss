@@ -78,6 +78,23 @@
   white-space: nowrap;
 }
 
+/* 会议状态标识：浅灰小胶囊，紧挨右箭头 */
+.statusTag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background-color: var(--wm-color-background-septenary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--wm-color-text-tertiary);
+  white-space: nowrap;
+}
+
 .chevronWrap {
   flex: 0 0 16px;
   display: flex;
@@ -97,11 +114,12 @@
 
 .meta {
   display: block;
+  margin-top: 4px;
   overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 400;
-  color: var(--wm-color-text-secondary);
+  color: var(--wm-color-text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
